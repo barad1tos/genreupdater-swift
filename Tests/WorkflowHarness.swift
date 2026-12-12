@@ -333,20 +333,29 @@ struct WorkflowFixture {
 
     @MainActor
     func beginRecoveryHold() async -> UUID {
-        defer { withExtendedLifetime(viewModel) {} }
-        return await viewModel.batchProcessor.beginRecoveryHold()
+        await withBatchProcessor { await $0.beginRecoveryHold() }
     }
 
     @MainActor
     func recoveryHoldID() async -> UUID? {
-        defer { withExtendedLifetime(viewModel) {} }
-        return await viewModel.batchProcessor.recoveryHoldID()
+        await withBatchProcessor { await $0.recoveryHoldID() }
     }
 
     @MainActor
     func cancelBatch() async {
-        defer { withExtendedLifetime(viewModel) {} }
-        await viewModel.batchProcessor.cancel()
+        await withBatchProcessor { await $0.cancel() }
+    }
+
+    @MainActor
+    private func withBatchProcessor<Value>(
+        _ operation: @MainActor (BatchProcessor) async -> Value
+    ) async -> Value {
+        defer {
+            withExtendedLifetime(viewModel) {
+                // Releasing the view model can remove the processor's checkpoint directory.
+            }
+        }
+        return await operation(viewModel.batchProcessor)
     }
 }
 
