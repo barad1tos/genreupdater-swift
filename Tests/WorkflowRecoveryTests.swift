@@ -27,7 +27,7 @@ struct WorkflowRecoveryTests {
         // view-model hold; the processor hold installed by
         // performRecoverableWrite blocks the next write attempt.
         #expect(viewModel.recoveryHoldID == nil)
-        let processorHold = await fixture.batchProcessor.recoveryHoldID()
+        let processorHold = await fixture.recoveryHoldID()
         #expect(processorHold != nil)
         #expect(UserDefaults.standard.object(forKey: markerKey) == nil)
 
@@ -60,8 +60,10 @@ struct WorkflowRecoveryTests {
     func viewModelRetainsRecoveryFiles() async throws {
         var fixture: WorkflowFixture? = makeWorkflowFixture()
         let directory = try #require(fixture?.checkpointDirectory)
+        let otherFixture = makeWorkflowFixture()
+        #expect(directory != otherFixture.checkpointDirectory)
         var viewModel = fixture?.viewModel
-        _ = await fixture?.batchProcessor.beginRecoveryHold()
+        _ = await fixture?.beginRecoveryHold()
         try #require(FileManager.default.fileExists(atPath: directory.path))
 
         fixture = nil
@@ -86,7 +88,7 @@ struct WorkflowRecoveryTests {
             options.checkpointDirectory = checkpointRoot
             options.recoverySuiteName = suiteName
         })
-        let recoveryID = await firstFixture.batchProcessor.beginRecoveryHold()
+        let recoveryID = await firstFixture.beginRecoveryHold()
         try FileManager.default.removeItem(at: checkpointRoot)
         try FileManager.default.createDirectory(at: checkpointRoot, withIntermediateDirectories: true)
         let restarted = makeWorkflowFixture(configure: { options in
@@ -105,6 +107,6 @@ struct WorkflowRecoveryTests {
 
         await viewModel.clearRecoveryHold()
         #expect(viewModel.recoveryHoldID == nil)
-        #expect(await restarted.batchProcessor.recoveryHoldID() == nil)
+        #expect(await restarted.recoveryHoldID() == nil)
     }
 }

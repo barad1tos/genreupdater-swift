@@ -176,7 +176,6 @@ private func assembleWorkflowFixture(_ input: WorkflowFixtureInput) -> WorkflowF
         viewModel: viewModel,
         coordinator: coordinator,
         scriptClient: scriptClient,
-        batchProcessor: processor,
         checkpointDirectory: checkpoints.directory,
         runRecords: runRecords,
         observationGate: observationGate,
@@ -326,12 +325,29 @@ struct WorkflowFixture {
     let viewModel: WorkflowViewModel
     let coordinator: UpdateCoordinator
     let scriptClient: DashboardStateScriptClient
-    let batchProcessor: BatchProcessor
     let checkpointDirectory: URL
     let runRecords: FixtureRunRecords
     let observationGate: FixtureSyncGate
     let orchestrator: RunOrchestrator
     let admissionProbe: WorkflowAdmissionProbe
+
+    @MainActor
+    func beginRecoveryHold() async -> UUID {
+        defer { withExtendedLifetime(viewModel) {} }
+        return await viewModel.batchProcessor.beginRecoveryHold()
+    }
+
+    @MainActor
+    func recoveryHoldID() async -> UUID? {
+        defer { withExtendedLifetime(viewModel) {} }
+        return await viewModel.batchProcessor.recoveryHoldID()
+    }
+
+    @MainActor
+    func cancelBatch() async {
+        defer { withExtendedLifetime(viewModel) {} }
+        await viewModel.batchProcessor.cancel()
+    }
 }
 
 struct WorkflowAdmissionEvent: Equatable, Sendable {

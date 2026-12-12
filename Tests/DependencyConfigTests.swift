@@ -457,7 +457,7 @@ struct DependencyConfigTests {
         let workflowDependencies = dependencies.makeWorkflowDependencies(
             coordinator: workflow.coordinator,
             pipeline: ChangePreviewPipeline(),
-            processor: workflow.batchProcessor
+            processor: workflow.viewModel.batchProcessor
         )
         let track = Track(
             id: "mapped",
