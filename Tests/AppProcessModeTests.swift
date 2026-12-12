@@ -74,6 +74,14 @@ struct AppProcessModeTests {
     }
 
     @MainActor
+    @Test("Unit-test app dependencies have no legacy preference store by default")
+    func defaultLegacyPreferencesAreInactive() {
+        let dependencies = AppDependencies(configurationLoader: { AppConfiguration() })
+        let legacyPreferences: UserDefaults? = dependencies.legacyPreferenceStore
+        #expect(legacyPreferences == nil)
+    }
+
+    @MainActor
     @Test("Direct unit-test initialization never starts live services")
     func directInitializationIsInert() async throws {
         let temporaryDefaults = try TemporaryDefaults()

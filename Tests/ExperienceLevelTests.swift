@@ -8,11 +8,11 @@ import Testing
 @MainActor
 struct ExperienceLevelTests {
     @Test("switching the level never touches configuration, fingerprint, or projection")
-    func experienceLevelIsDisplayOnly() async {
-        let defaults = UserDefaults.standard
-        // Clear residue from an interrupted earlier run before flipping.
-        defaults.removeObject(forKey: AppStorageKey.experienceLevel)
-        defer { defaults.removeObject(forKey: AppStorageKey.experienceLevel) }
+    func experienceLevelIsDisplayOnly() async throws {
+        let temporaryDefaults = try TemporaryDefaults()
+        defer { temporaryDefaults.remove() }
+        let defaults = temporaryDefaults.defaults
+        defaults.set(ExperienceLevel.advanced.rawValue, forKey: AppStorageKey.experienceLevel)
         let dependencies = AppDependencies(
             configurationLoader: {
                 var configuration = AppConfiguration()
@@ -21,7 +21,8 @@ struct ExperienceLevelTests {
             },
             configurationSaver: { _ in
                 // The level must never trigger persistence.
-            }
+            },
+            legacyPreferenceStore: defaults
         )
         await dependencies.publishSettingsProjection()
         let baselineFingerprint = dependencies.captureFixPlanConfig(

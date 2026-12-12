@@ -353,16 +353,16 @@ struct SettingsCommandsTests {
     }
 
     @Test("a stored UserDefaults behavior migrates into the configuration once")
-    func userDefaultsBehaviorMigratesOnce() {
-        let defaults = UserDefaults.standard
-        // Clear residue from an interrupted earlier run before seeding.
-        defaults.removeObject(forKey: AppStorageKey.defaultUpdateBehavior)
+    func userDefaultsBehaviorMigratesOnce() throws {
+        let temporaryDefaults = try TemporaryDefaults()
+        defer { temporaryDefaults.remove() }
+        let defaults = temporaryDefaults.defaults
         defaults.set("genre_only", forKey: AppStorageKey.defaultUpdateBehavior)
-        defer { defaults.removeObject(forKey: AppStorageKey.defaultUpdateBehavior) }
         let saved = SavedConfigurations()
         let dependencies = AppDependencies(
             configurationLoader: { AppConfiguration() },
-            configurationSaver: { saved.append($0) }
+            configurationSaver: { saved.append($0) },
+            legacyPreferenceStore: defaults
         )
 
         dependencies.migrateDefaultUpdateBehaviorIfNeeded()
@@ -373,16 +373,16 @@ struct SettingsCommandsTests {
     }
 
     @Test("the behavior migration never runs on a failed configuration load")
-    func behaviorMigrationSkipsFailedLoad() {
-        let defaults = UserDefaults.standard
-        // Clear residue from an interrupted earlier run before seeding.
-        defaults.removeObject(forKey: AppStorageKey.defaultUpdateBehavior)
+    func behaviorMigrationSkipsFailedLoad() throws {
+        let temporaryDefaults = try TemporaryDefaults()
+        defer { temporaryDefaults.remove() }
+        let defaults = temporaryDefaults.defaults
         defaults.set("genre_only", forKey: AppStorageKey.defaultUpdateBehavior)
-        defer { defaults.removeObject(forKey: AppStorageKey.defaultUpdateBehavior) }
         let saved = SavedConfigurations()
         let dependencies = AppDependencies(
             configurationLoader: { throw SaveProbeFailure() },
-            configurationSaver: { saved.append($0) }
+            configurationSaver: { saved.append($0) },
+            legacyPreferenceStore: defaults
         )
 
         dependencies.migrateDefaultUpdateBehaviorIfNeeded()
