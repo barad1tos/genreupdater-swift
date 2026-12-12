@@ -12,10 +12,18 @@ tool_directory="$repo_root/.build/tools/SwiftFormat/$version"
 formatter="$tool_directory/swiftformat"
 
 check_digest() {
-    printf '%s  %s\n' "$1" "$2" | shasum --algorithm 256 --check --status
+    local expected_digest="$1"
+    local file_path="$2"
+
+    printf '%s  %s\n' "$expected_digest" "$file_path" | shasum --algorithm 256 --check --status
 }
 
-if [[ ! -x "$formatter" ]] || ! check_digest "$binary_sha256" "$formatter"; then
+if [[ -d "$formatter" && ! -L "$formatter" ]] && ! rmdir "$formatter"; then
+    printf 'Move the directory at %s out of the SwiftFormat cache and retry.\n' "$formatter" >&2
+    exit 1
+fi
+
+if [[ ! -f "$formatter" || ! -x "$formatter" ]] || ! check_digest "$binary_sha256" "$formatter"; then
     mkdir -p "$tool_directory"
     staging_directory="$(mktemp -d "$tool_directory/install.XXXXXX")"
     trap 'rm -rf -- "$staging_directory"' EXIT
@@ -35,7 +43,7 @@ if [[ ! -x "$formatter" ]] || ! check_digest "$binary_sha256" "$formatter"; then
         exit 1
     fi
     chmod +x "$candidate"
-    mv -f "$candidate" "$formatter"
+    mv -f "$candidate" "$tool_directory/"
     rm -rf -- "$staging_directory"
     trap - EXIT
 fi
