@@ -481,6 +481,13 @@ actor RecoveryScriptStub: MusicAppMutating, MusicAppVerifying {
     }
 }
 
+func makeFixtureCheckpointManager(directory: URL, recoverySuiteName: String? = nil) -> CheckpointManager {
+    CheckpointManager(
+        directory: directory,
+        recoverySuiteName: recoverySuiteName ?? directory.appendingPathComponent("recovery-defaults").path
+    )
+}
+
 @MainActor
 func makeRecoverySetup(
     store: (any RunRecordStore)? = nil,
@@ -489,7 +496,7 @@ func makeRecoverySetup(
     let directory = FileManager.default.temporaryDirectory
         .appendingPathComponent("Recovery-\(UUID().uuidString)")
     let processor = BatchProcessor(
-        checkpointManager: CheckpointManager(directory: directory),
+        checkpointManager: makeFixtureCheckpointManager(directory: directory),
         featureGate: FeatureGate(fixedTier: .pro)
     )
     let store = try store ?? RunRecordDataStore(modelContainer: ModelContainerFactory.createInMemory())

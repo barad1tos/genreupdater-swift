@@ -494,7 +494,7 @@ private func makeCompositionFixture(
     let directory = FileManager.default.temporaryDirectory
         .appendingPathComponent("RunComposition-\(UUID().uuidString)")
     let processor = BatchProcessor(
-        checkpointManager: CheckpointManager(directory: directory),
+        checkpointManager: makeFixtureCheckpointManager(directory: directory),
         featureGate: services.gate
     )
     let tracker = IncrementalRunTracker(
