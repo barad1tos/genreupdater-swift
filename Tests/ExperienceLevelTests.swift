@@ -1,6 +1,7 @@
 import Core
 import Foundation
 import Services
+import SwiftUI
 import Testing
 @testable import Genre_Updater
 
@@ -8,11 +9,16 @@ import Testing
 @MainActor
 struct ExperienceLevelTests {
     @Test("switching the level never touches configuration, fingerprint, or projection")
-    func experienceLevelIsDisplayOnly() async {
-        let defaults = UserDefaults.standard
-        // Clear residue from an interrupted earlier run before flipping.
-        defaults.removeObject(forKey: AppStorageKey.experienceLevel)
-        defer { defaults.removeObject(forKey: AppStorageKey.experienceLevel) }
+    func experienceLevelIsDisplayOnly() async throws {
+        let temporaryDefaults = try TemporaryDefaults()
+        defer { temporaryDefaults.remove() }
+        let defaults = temporaryDefaults.defaults
+        let experienceLevel = AppStorage(
+            wrappedValue: ExperienceLevel.advanced,
+            AppStorageKey.experienceLevel,
+            store: defaults
+        )
+        try #require(experienceLevel.wrappedValue == .advanced)
         let dependencies = AppDependencies(
             configurationLoader: {
                 var configuration = AppConfiguration()
@@ -21,7 +27,8 @@ struct ExperienceLevelTests {
             },
             configurationSaver: { _ in
                 // The level must never trigger persistence.
-            }
+            },
+            legacyPreferenceStore: defaults
         )
         await dependencies.publishSettingsProjection()
         let baselineFingerprint = dependencies.captureFixPlanConfig(
@@ -33,7 +40,8 @@ struct ExperienceLevelTests {
 
         // Measure WHILE casual is in effect, and force a republish so a
         // level-derived projection field could not slip through unnoticed.
-        defaults.set(ExperienceLevel.casual.rawValue, forKey: AppStorageKey.experienceLevel)
+        experienceLevel.wrappedValue = .casual
+        try #require(defaults.string(forKey: AppStorageKey.experienceLevel) == ExperienceLevel.casual.rawValue)
 
         let casualFingerprint = dependencies.captureFixPlanConfig(
             at: Date(timeIntervalSince1970: 100),
