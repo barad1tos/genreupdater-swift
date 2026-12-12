@@ -16,7 +16,7 @@ repos:
       - id: zizmor
         args: ['--min-severity', 'medium']
 
-  # Swift-specific hooks (local — uses system-installed tools)
+  # Swift-specific hooks
   - repo: local
     hooks:
       - id: swiftlint
@@ -28,9 +28,9 @@ repos:
 
       - id: swiftformat-lint
         name: SwiftFormat (check)
-        entry: swiftformat App Packages/Core/Sources Packages/Services/Sources Packages/SharedUI/Sources --lint
+        entry: bash scripts/check-swiftformat.sh
         language: system
-        types: [swift]
+        files: '(\.swift$|^scripts/check-swiftformat\.sh$|^\.swiftformat$|^\.pre-commit-config\.yaml$|^\.github/workflows/ci\.yml$)'
         pass_filenames: false
 
       - id: swift-build-core
