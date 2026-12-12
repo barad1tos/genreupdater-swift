@@ -1,6 +1,7 @@
 import Core
 import Foundation
 import Services
+import SwiftUI
 import Testing
 @testable import Genre_Updater
 
@@ -12,7 +13,12 @@ struct ExperienceLevelTests {
         let temporaryDefaults = try TemporaryDefaults()
         defer { temporaryDefaults.remove() }
         let defaults = temporaryDefaults.defaults
-        defaults.set(ExperienceLevel.advanced.rawValue, forKey: AppStorageKey.experienceLevel)
+        let experienceLevel = AppStorage(
+            wrappedValue: ExperienceLevel.advanced,
+            AppStorageKey.experienceLevel,
+            store: defaults
+        )
+        try #require(experienceLevel.wrappedValue == .advanced)
         let dependencies = AppDependencies(
             configurationLoader: {
                 var configuration = AppConfiguration()
@@ -34,7 +40,8 @@ struct ExperienceLevelTests {
 
         // Measure WHILE casual is in effect, and force a republish so a
         // level-derived projection field could not slip through unnoticed.
-        defaults.set(ExperienceLevel.casual.rawValue, forKey: AppStorageKey.experienceLevel)
+        experienceLevel.wrappedValue = .casual
+        try #require(defaults.string(forKey: AppStorageKey.experienceLevel) == ExperienceLevel.casual.rawValue)
 
         let casualFingerprint = dependencies.captureFixPlanConfig(
             at: Date(timeIntervalSince1970: 100),
