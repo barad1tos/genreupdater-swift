@@ -12,7 +12,7 @@ struct AdmissionTransitionTests {
         defer { try? FileManager.default.removeItem(at: directory) }
         let tiers = TierSequence([.weekPass, .free])
         let processor = BatchProcessor(
-            checkpointManager: CheckpointManager(directory: directory),
+            checkpointManager: makeFixtureCheckpointManager(directory: directory),
             featureGate: FeatureGate(
                 tierProvider: { tiers.next() },
                 freeTracksUsedProvider: { 0 },
@@ -117,7 +117,7 @@ struct AdmissionTransitionTests {
         let state = TierState(tier)
         var recordedCounts: [Int] = []
         let processor = BatchProcessor(
-            checkpointManager: CheckpointManager(directory: directory),
+            checkpointManager: makeFixtureCheckpointManager(directory: directory),
             featureGate: FeatureGate(
                 tierProvider: { state.value },
                 freeTracksUsedProvider: { 0 },

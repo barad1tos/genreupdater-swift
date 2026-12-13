@@ -51,7 +51,7 @@ struct BatchProcessorTests {
         let dir = FileManager.default.temporaryDirectory
             .appendingPathComponent("BP-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: dir) }
-        let checkpoint = CheckpointManager(directory: dir)
+        let checkpoint = makeFixtureCheckpointManager(directory: dir)
         let gate = await FeatureGate(fixedTier: .weekPass)
 
         let processor = BatchProcessor(
@@ -87,7 +87,7 @@ struct BatchProcessorTests {
         var recordedCounts: [Int] = []
         let calls = Accumulator<String>()
         let processor = BatchProcessor(
-            checkpointManager: CheckpointManager(directory: directory),
+            checkpointManager: makeFixtureCheckpointManager(directory: directory),
             featureGate: FeatureGate(
                 fixedTier: .pro,
                 usageRecorder: { recordedCounts.append($0) }
@@ -189,7 +189,7 @@ struct BatchProcessorTests {
         let dir = FileManager.default.temporaryDirectory
             .appendingPathComponent("BP-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: dir) }
-        let checkpoint = CheckpointManager(directory: dir)
+        let checkpoint = makeFixtureCheckpointManager(directory: dir)
         let gate = await FeatureGate(fixedTier: .weekPass)
         let processor = BatchProcessor(
             checkpointManager: checkpoint,
@@ -223,7 +223,7 @@ struct BatchProcessorTests {
         let dir = FileManager.default.temporaryDirectory
             .appendingPathComponent("BP-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: dir) }
-        let checkpoint = CheckpointManager(directory: dir)
+        let checkpoint = makeFixtureCheckpointManager(directory: dir)
         let gate = await FeatureGate(fixedTier: .free)
 
         let processor = BatchProcessor(
@@ -248,7 +248,7 @@ struct BatchProcessorTests {
         let dir = FileManager.default.temporaryDirectory
             .appendingPathComponent("BP-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: dir) }
-        let checkpoint = CheckpointManager(directory: dir)
+        let checkpoint = makeFixtureCheckpointManager(directory: dir)
         let gate = await FeatureGate(fixedTier: .pro)
 
         let processor = BatchProcessor(
@@ -290,7 +290,7 @@ struct BatchProcessorTests {
         let dir = FileManager.default.temporaryDirectory
             .appendingPathComponent("BP-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: dir) }
-        let checkpoint = CheckpointManager(directory: dir)
+        let checkpoint = makeFixtureCheckpointManager(directory: dir)
         let gate = await FeatureGate(fixedTier: .pro)
 
         let processor = BatchProcessor(
@@ -320,7 +320,7 @@ struct BatchProcessorTests {
         let dir = FileManager.default.temporaryDirectory
             .appendingPathComponent("BP-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: dir) }
-        let checkpoint = CheckpointManager(directory: dir)
+        let checkpoint = makeFixtureCheckpointManager(directory: dir)
         let gate = await FeatureGate(fixedTier: .pro)
 
         let processor = BatchProcessor(
@@ -347,7 +347,7 @@ struct BatchProcessorTests {
         let dir = FileManager.default.temporaryDirectory
             .appendingPathComponent("BP-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: dir) }
-        let checkpoint = CheckpointManager(directory: dir)
+        let checkpoint = makeFixtureCheckpointManager(directory: dir)
         let gate = await FeatureGate(fixedTier: .pro)
 
         let processor = BatchProcessor(
@@ -382,7 +382,7 @@ struct BatchProcessorTests {
         let dir = FileManager.default.temporaryDirectory
             .appendingPathComponent("BP-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: dir) }
-        let checkpoint = CheckpointManager(directory: dir)
+        let checkpoint = makeFixtureCheckpointManager(directory: dir)
         let gate = await FeatureGate(fixedTier: .pro)
 
         let processor = BatchProcessor(
@@ -437,7 +437,7 @@ struct BatchProcessorTests {
         let dir = FileManager.default.temporaryDirectory
             .appendingPathComponent("BP-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: dir) }
-        let checkpoint = CheckpointManager(directory: dir)
+        let checkpoint = makeFixtureCheckpointManager(directory: dir)
         let gate = await FeatureGate(fixedTier: .pro)
 
         let processor = BatchProcessor(
