@@ -8,7 +8,12 @@ import Testing
 struct WorkflowRecoveryTests {
     @Test("Unknown write blocks alternate scopes until recovery clearance")
     func unknownWriteBlocks() async {
+        let checkpointRoot = FileManager.default.temporaryDirectory
+            .appendingPathComponent("Workflow-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: checkpointRoot) }
+        let markerKey = "com.genreupdater.recovery.\(checkpointRoot.appendingPathComponent("checkpoints").path)"
         let fixture = makeWorkflowFixture(configure: { options in
+            options.checkpointDirectory = checkpointRoot
             options.outcomeTrackIDs = ["unknown"]
         })
         let viewModel = fixture.viewModel
@@ -22,8 +27,9 @@ struct WorkflowRecoveryTests {
         // view-model hold; the processor hold installed by
         // performRecoverableWrite blocks the next write attempt.
         #expect(viewModel.recoveryHoldID == nil)
-        let processorHold = await fixture.batchProcessor.recoveryHoldID()
+        let processorHold = await fixture.recoveryHoldID()
         #expect(processorHold != nil)
+        #expect(UserDefaults.standard.object(forKey: markerKey) == nil)
 
         viewModel.configureFullLibraryScope(tracks: [Track(id: "safe", name: "Safe", artist: "Artist", album: "Album")])
         viewModel.updateGenre = true
@@ -50,6 +56,25 @@ struct WorkflowRecoveryTests {
         #expect(await fixture.scriptClient.updatedProperties().map(\.databaseID.rawValue) == ["safe"])
     }
 
+    @Test("The view model keeps its recovery directory until released")
+    func viewModelRetainsRecoveryFiles() async throws {
+        var fixture: WorkflowFixture? = makeWorkflowFixture()
+        let directory = try #require(fixture?.checkpointDirectory)
+        let otherFixture = makeWorkflowFixture()
+        #expect(directory != otherFixture.checkpointDirectory)
+        var viewModel = fixture?.viewModel
+        _ = await fixture?.beginRecoveryHold()
+        try #require(FileManager.default.fileExists(atPath: directory.path))
+
+        fixture = nil
+        withExtendedLifetime(viewModel) {
+            #expect(FileManager.default.fileExists(atPath: directory.path))
+        }
+        viewModel = nil
+
+        #expect(!FileManager.default.fileExists(atPath: directory.path))
+    }
+
     @Test("Fallback marker blocks a restarted workflow")
     func fallbackMarkerBlocksRestart() async throws {
         let checkpointRoot = FileManager.default.temporaryDirectory
@@ -63,7 +88,9 @@ struct WorkflowRecoveryTests {
             options.checkpointDirectory = checkpointRoot
             options.recoverySuiteName = suiteName
         })
-        let recoveryID = await firstFixture.batchProcessor.beginRecoveryHold()
+        let recoveryID = await firstFixture.beginRecoveryHold()
+        try FileManager.default.removeItem(at: checkpointRoot)
+        try FileManager.default.createDirectory(at: checkpointRoot, withIntermediateDirectories: true)
         let restarted = makeWorkflowFixture(configure: { options in
             options.checkpointDirectory = checkpointRoot
             options.recoverySuiteName = suiteName
@@ -78,10 +105,8 @@ struct WorkflowRecoveryTests {
         #expect(!viewModel.canStart)
         #expect(await restarted.scriptClient.updatedProperties().isEmpty)
 
-        try FileManager.default.removeItem(at: checkpointRoot)
-        try FileManager.default.createDirectory(at: checkpointRoot, withIntermediateDirectories: true)
         await viewModel.clearRecoveryHold()
         #expect(viewModel.recoveryHoldID == nil)
-        #expect(await restarted.batchProcessor.recoveryHoldID() == nil)
+        #expect(await restarted.recoveryHoldID() == nil)
     }
 }

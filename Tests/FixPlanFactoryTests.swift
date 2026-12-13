@@ -558,7 +558,7 @@ private func makeWriteFixture(
     let directory = FileManager.default.temporaryDirectory
         .appendingPathComponent("FixPlanFactoryTests-\(UUID().uuidString)")
     let processor = BatchProcessor(
-        checkpointManager: CheckpointManager(directory: directory),
+        checkpointManager: makeFixtureCheckpointManager(directory: directory),
         featureGate: featureGate ?? FeatureGate(fixedTier: .pro)
     )
     let coordinator = makeCoordinator(script: script, mapper: mapper, directory: directory)

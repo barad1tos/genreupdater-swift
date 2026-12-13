@@ -365,7 +365,7 @@ struct BatchRunAppTests {
             return
         }
         #expect(viewModel.recoveryHoldID == nil)
-        #expect(await fixture.batchProcessor.recoveryHoldID() != nil)
+        #expect(await fixture.recoveryHoldID() != nil)
         let batchRecords = await fixture.runRecords.records.filter { $0.intent == .batchUpdate }
         #expect(batchRecords.last?.state == .recoverable)
     }

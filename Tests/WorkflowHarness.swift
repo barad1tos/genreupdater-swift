@@ -75,7 +75,7 @@ struct WorkflowFixtureOptions {
     var outcomeTrackIDs: Set<String> = []
     var noChangeWriteTrackIDs: Set<String> = []
     var writeHold: LiveBatchHold?
-    var checkpointDirectory: URL = temporaryDirectory()
+    var checkpointDirectory: URL?
     var recoverySuiteName: String?
     var problematicAlbumReportMinAttempts: () -> Int = { 3 }
     var runMaintenancePreflight: (() async -> MaintenancePreflightResult?)?
@@ -143,16 +143,8 @@ private func assembleWorkflowFixture(_ input: WorkflowFixtureInput) -> WorkflowF
         fixedTier: input.options.tier,
         usageRecorder: input.options.recordTrackUsage
     )
-    let processor = BatchProcessor(
-        checkpointManager: CheckpointManager(
-            directory: input.options.checkpointDirectory,
-            recoverySuiteName: input.options.recoverySuiteName
-        ),
-        featureGate: gate
-    )
-    let clearRecovery = input.options.clearRecovery ?? { id in
-        try await processor.clearRecovery(batchID: id)
-    }
+    let checkpoints = WorkflowCheckpointFixture(options: input.options, gate: gate)
+    let processor = checkpoints.processor
     let relay = BatchRunRelay()
     let runRecords = FixtureRunRecords()
     let observationGate = FixtureSyncGate()
@@ -167,7 +159,7 @@ private func assembleWorkflowFixture(_ input: WorkflowFixtureInput) -> WorkflowF
         coordinator: coordinator,
         processor: processor,
         gate: gate,
-        clearRecovery: clearRecovery,
+        clearRecovery: checkpoints.clearRecovery,
         submitBatchRun: { batchInput in
             await orchestrator.submit(.manualBatchUpdate(
                 input: batchInput,
@@ -184,7 +176,7 @@ private func assembleWorkflowFixture(_ input: WorkflowFixtureInput) -> WorkflowF
         viewModel: viewModel,
         coordinator: coordinator,
         scriptClient: scriptClient,
-        batchProcessor: processor,
+        checkpointDirectory: checkpoints.directory,
         runRecords: runRecords,
         observationGate: observationGate,
         orchestrator: orchestrator,
@@ -333,11 +325,38 @@ struct WorkflowFixture {
     let viewModel: WorkflowViewModel
     let coordinator: UpdateCoordinator
     let scriptClient: DashboardStateScriptClient
-    let batchProcessor: BatchProcessor
+    let checkpointDirectory: URL
     let runRecords: FixtureRunRecords
     let observationGate: FixtureSyncGate
     let orchestrator: RunOrchestrator
     let admissionProbe: WorkflowAdmissionProbe
+
+    @MainActor
+    func beginRecoveryHold() async -> UUID {
+        await withBatchProcessor { await $0.beginRecoveryHold() }
+    }
+
+    @MainActor
+    func recoveryHoldID() async -> UUID? {
+        await withBatchProcessor { await $0.recoveryHoldID() }
+    }
+
+    @MainActor
+    func cancelBatch() async {
+        await withBatchProcessor { await $0.cancel() }
+    }
+
+    @MainActor
+    private func withBatchProcessor<Value>(
+        _ operation: @MainActor (BatchProcessor) async -> Value
+    ) async -> Value {
+        defer {
+            withExtendedLifetime(viewModel) {
+                // Releasing the view model can remove the processor's checkpoint directory.
+            }
+        }
+        return await operation(viewModel.batchProcessor)
+    }
 }
 
 struct WorkflowAdmissionEvent: Equatable, Sendable {
@@ -693,6 +712,44 @@ func randomAccessMemoriesTracksWithAlbumArtist(year: Int? = nil) -> [Track] {
             albumArtist: "Daft Punk"
         )
     ]
+}
+
+/// The view model retains this fixture through its recovery-clear callback.
+@MainActor
+private final class WorkflowCheckpointFixture {
+    let directory: URL
+    let processor: BatchProcessor
+
+    private let ownsDirectory: Bool
+    private let customClear: ((UUID) async throws -> Void)?
+
+    init(options: WorkflowFixtureOptions, gate: FeatureGate) {
+        let directory = options.checkpointDirectory ?? temporaryDirectory()
+        self.directory = directory
+        ownsDirectory = options.checkpointDirectory == nil
+        customClear = options.clearRecovery
+        processor = BatchProcessor(
+            checkpointManager: makeFixtureCheckpointManager(
+                directory: directory,
+                recoverySuiteName: options.recoverySuiteName
+            ),
+            featureGate: gate
+        )
+    }
+
+    deinit {
+        if ownsDirectory {
+            try? FileManager.default.removeItem(at: directory)
+        }
+    }
+
+    func clearRecovery(_ batchID: UUID) async throws {
+        if let customClear {
+            try await customClear(batchID)
+        } else {
+            try await processor.clearRecovery(batchID: batchID)
+        }
+    }
 }
 
 private func temporaryDirectory() -> URL {
