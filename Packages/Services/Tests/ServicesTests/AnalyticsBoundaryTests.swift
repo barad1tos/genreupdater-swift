@@ -173,7 +173,7 @@ struct AnalyticsBoundaryTests {
         defer { try? FileManager.default.removeItem(at: directory) }
         let analytics = InstrumentationAnalytics()
         let processor = await BatchProcessor(
-            checkpointManager: CheckpointManager(directory: directory),
+            checkpointManager: makeFixtureCheckpointManager(directory: directory),
             featureGate: FeatureGate(fixedTier: .pro),
             analytics: analytics
         )

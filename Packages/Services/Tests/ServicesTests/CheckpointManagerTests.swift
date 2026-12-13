@@ -37,7 +37,7 @@ struct CheckpointManagerTests {
     func saveLoadRoundTrip() async throws {
         let dir = try makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: dir) }
-        let manager = CheckpointManager(directory: dir)
+        let manager = makeFixtureCheckpointManager(directory: dir)
         let batchID = UUID()
         let checkpoint = makeCheckpoint(
             batchID: batchID,
@@ -76,7 +76,7 @@ struct CheckpointManagerTests {
     func loadsRecoveryCheckpoint() async throws {
         let dir = try makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: dir) }
-        let manager = CheckpointManager(directory: dir)
+        let manager = makeFixtureCheckpointManager(directory: dir)
         let normal = makeCheckpoint(timestamp: Date(), requiresRecovery: false)
         let recovery = makeCheckpoint(timestamp: Date().addingTimeInterval(-1), requiresRecovery: true)
         try await manager.save(normal)
@@ -111,7 +111,7 @@ struct CheckpointManagerTests {
     func loadNonexistent() async throws {
         let dir = try makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: dir) }
-        let manager = CheckpointManager(directory: dir)
+        let manager = makeFixtureCheckpointManager(directory: dir)
         let result = try await manager.load(batchID: UUID())
         #expect(result == nil)
     }
@@ -120,7 +120,7 @@ struct CheckpointManagerTests {
     func loadLatest() async throws {
         let dir = try makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: dir) }
-        let manager = CheckpointManager(directory: dir)
+        let manager = makeFixtureCheckpointManager(directory: dir)
 
         let older = makeCheckpoint(
             timestamp: Date().addingTimeInterval(-3600)
@@ -140,7 +140,7 @@ struct CheckpointManagerTests {
     func delete() async throws {
         let dir = try makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: dir) }
-        let manager = CheckpointManager(directory: dir)
+        let manager = makeFixtureCheckpointManager(directory: dir)
         let batchID = UUID()
 
         try await manager.save(makeCheckpoint(batchID: batchID))
@@ -156,7 +156,7 @@ struct CheckpointManagerTests {
     func deleteNonexistent() async throws {
         let dir = try makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: dir) }
-        let manager = CheckpointManager(directory: dir)
+        let manager = makeFixtureCheckpointManager(directory: dir)
         try await manager.delete(batchID: UUID())
     }
 
@@ -164,7 +164,7 @@ struct CheckpointManagerTests {
     func cleanupOld() async throws {
         let dir = try makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: dir) }
-        let manager = CheckpointManager(directory: dir)
+        let manager = makeFixtureCheckpointManager(directory: dir)
 
         let old = makeCheckpoint(
             timestamp: Date().addingTimeInterval(-8 * 24 * 3600)
@@ -188,7 +188,7 @@ struct CheckpointManagerTests {
     func cleanupPreservesRecovery() async throws {
         let dir = try makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: dir) }
-        let manager = CheckpointManager(directory: dir)
+        let manager = makeFixtureCheckpointManager(directory: dir)
         let recovery = makeCheckpoint(
             timestamp: Date().addingTimeInterval(-8 * 24 * 3600),
             requiresRecovery: true
@@ -205,7 +205,7 @@ struct CheckpointManagerTests {
     func corruptionHandling() async throws {
         let dir = try makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: dir) }
-        let manager = CheckpointManager(directory: dir)
+        let manager = makeFixtureCheckpointManager(directory: dir)
         let batchID = UUID()
 
         let checkpointDir = dir.appendingPathComponent("checkpoints", isDirectory: true)
@@ -226,24 +226,32 @@ struct CheckpointManagerTests {
         // The manager keys the marker on its own checkpoints subdirectory.
         let markerKey = "com.genreupdater.recovery."
             + dir.appendingPathComponent("checkpoints", isDirectory: true).path
-        UserDefaults.standard.set("not-a-uuid", forKey: markerKey)
-        defer { UserDefaults.standard.removeObject(forKey: markerKey) }
+        let temporaryDefaults = try TemporaryDefaults()
+        defer { temporaryDefaults.remove() }
+        temporaryDefaults.defaults.set("not-a-uuid", forKey: markerKey)
 
-        let manager = CheckpointManager(directory: dir)
+        let manager = CheckpointManager(directory: dir, recoverySuiteName: temporaryDefaults.suiteName)
 
         // Minting a replacement id would name a batch that never existed, and
         // loadRecovery would hand back a placeholder for it — a hold nothing
         // on disk can justify, which also masks any real pending recovery.
         #expect(try await manager.loadRecovery() == nil)
-        #expect(UserDefaults.standard.string(forKey: markerKey) == nil)
+        #expect(temporaryDefaults.defaults.string(forKey: markerKey) == nil)
     }
 
     @Test("Load latest with empty directory returns nil")
     func loadLatestEmpty() async throws {
         let dir = try makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: dir) }
-        let manager = CheckpointManager(directory: dir)
+        let manager = makeFixtureCheckpointManager(directory: dir)
         let result = try await manager.loadLatest()
         #expect(result == nil)
     }
+}
+
+func makeFixtureCheckpointManager(directory: URL) -> CheckpointManager {
+    CheckpointManager(
+        directory: directory,
+        recoverySuiteName: directory.appendingPathComponent("recovery-defaults").path
+    )
 }

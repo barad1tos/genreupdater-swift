@@ -92,7 +92,7 @@ struct WriteAdmissionTests {
         var recordedCounts: [Int] = []
         let calls = CallList()
         let processor = BatchProcessor(
-            checkpointManager: CheckpointManager(directory: directory),
+            checkpointManager: makeFixtureCheckpointManager(directory: directory),
             featureGate: FeatureGate(
                 fixedTier: .free,
                 usageRecorder: { recordedCounts.append($0) }
@@ -149,7 +149,7 @@ struct WriteAdmissionTests {
         defer { try? FileManager.default.removeItem(at: directory) }
         let calls = CallList()
         let processor = await BatchProcessor(
-            checkpointManager: CheckpointManager(directory: directory),
+            checkpointManager: makeFixtureCheckpointManager(directory: directory),
             featureGate: FeatureGate(
                 fixedTier: .free,
                 freeTracksUsed: FeatureGate.freeTrackLimit
@@ -177,7 +177,7 @@ struct WriteAdmissionTests {
         defer { try? FileManager.default.removeItem(at: dir) }
         var recordedCounts: [Int] = []
         let processor = BatchProcessor(
-            checkpointManager: CheckpointManager(directory: dir),
+            checkpointManager: makeFixtureCheckpointManager(directory: dir),
             featureGate: FeatureGate(
                 fixedTier: .free,
                 usageRecorder: { recordedCounts.append($0) }
@@ -216,7 +216,7 @@ struct WriteAdmissionTests {
         defer { try? FileManager.default.removeItem(at: dir) }
         var recordedCounts: [Int] = []
         let processor = BatchProcessor(
-            checkpointManager: CheckpointManager(directory: dir),
+            checkpointManager: makeFixtureCheckpointManager(directory: dir),
             featureGate: FeatureGate(
                 fixedTier: .free,
                 usageRecorder: { recordedCounts.append($0) }
@@ -252,7 +252,7 @@ struct WriteAdmissionTests {
         defer { try? FileManager.default.removeItem(at: dir) }
         var recordedCounts: [Int] = []
         let processor = BatchProcessor(
-            checkpointManager: CheckpointManager(directory: dir),
+            checkpointManager: makeFixtureCheckpointManager(directory: dir),
             featureGate: FeatureGate(
                 fixedTier: .free,
                 usageRecorder: { recordedCounts.append($0) }
@@ -285,7 +285,7 @@ struct WriteAdmissionTests {
         defer { try? FileManager.default.removeItem(at: dir) }
         var recordedCounts: [Int] = []
         let processor = BatchProcessor(
-            checkpointManager: CheckpointManager(directory: dir),
+            checkpointManager: makeFixtureCheckpointManager(directory: dir),
             featureGate: FeatureGate(
                 fixedTier: .free,
                 usageRecorder: { recordedCounts.append($0) }
@@ -321,7 +321,7 @@ struct WriteAdmissionTests {
         defer { try? FileManager.default.removeItem(at: dir) }
         var recordedCounts: [Int] = []
         let processor = BatchProcessor(
-            checkpointManager: CheckpointManager(directory: dir),
+            checkpointManager: makeFixtureCheckpointManager(directory: dir),
             featureGate: FeatureGate(
                 fixedTier: .free,
                 usageRecorder: { recordedCounts.append($0) }
@@ -422,7 +422,7 @@ struct WriteAdmissionTests {
             .appendingPathComponent("BP-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: dir) }
         let processor = await BatchProcessor(
-            checkpointManager: CheckpointManager(directory: dir),
+            checkpointManager: makeFixtureCheckpointManager(directory: dir),
             featureGate: FeatureGate(
                 fixedTier: .free,
                 freeTracksUsed: FeatureGate.freeTrackLimit
@@ -454,7 +454,7 @@ struct WriteAdmissionTests {
             .appendingPathComponent("BP-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: dir) }
         let processor = await BatchProcessor(
-            checkpointManager: CheckpointManager(directory: dir),
+            checkpointManager: makeFixtureCheckpointManager(directory: dir),
             featureGate: FeatureGate(fixedTier: .free, freeTracksUsed: 0)
         )
         let calls = CallList()
@@ -479,7 +479,7 @@ struct WriteAdmissionTests {
             .appendingPathComponent("BP-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: dir) }
         let processor = await BatchProcessor(
-            checkpointManager: CheckpointManager(directory: dir),
+            checkpointManager: makeFixtureCheckpointManager(directory: dir),
             featureGate: FeatureGate(fixedTier: .free)
         )
         let calls = CallList()
@@ -506,7 +506,7 @@ struct WriteAdmissionTests {
             .appendingPathComponent("BP-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: dir) }
         let processor = await BatchProcessor(
-            checkpointManager: CheckpointManager(directory: dir),
+            checkpointManager: makeFixtureCheckpointManager(directory: dir),
             featureGate: FeatureGate(fixedTier: .weekPass)
         )
         let calls = CallList()
@@ -661,7 +661,7 @@ struct WriteAdmissionTests {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("BP-\(UUID().uuidString)")
         let processor = await BatchProcessor(
-            checkpointManager: CheckpointManager(directory: directory),
+            checkpointManager: makeFixtureCheckpointManager(directory: directory),
             featureGate: FeatureGate(fixedTier: tier)
         )
         return (directory, processor)

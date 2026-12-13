@@ -24,7 +24,7 @@ struct BatchRecoveryTests {
         let dir = FileManager.default.temporaryDirectory
             .appendingPathComponent("BP-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: dir) }
-        let checkpoint = CheckpointManager(directory: dir)
+        let checkpoint = makeFixtureCheckpointManager(directory: dir)
         let gate = await FeatureGate(fixedTier: .pro)
         let processor = BatchProcessor(checkpointManager: checkpoint, featureGate: gate)
         let processedTrackIDs = RecoveryList<String>()
@@ -52,7 +52,7 @@ struct BatchRecoveryTests {
 
         let checkpointID = try #require(savedCheckpoint?.batchID)
         let restartedProcessor = BatchProcessor(
-            checkpointManager: CheckpointManager(directory: dir),
+            checkpointManager: makeFixtureCheckpointManager(directory: dir),
             featureGate: gate
         )
         await expectRecoveryBlock(restartedProcessor, id: checkpointID)
@@ -82,7 +82,7 @@ struct BatchRecoveryTests {
         let dir = FileManager.default.temporaryDirectory
             .appendingPathComponent("BP-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: dir) }
-        let checkpoint = CheckpointManager(directory: dir)
+        let checkpoint = makeFixtureCheckpointManager(directory: dir)
         let gate = await FeatureGate(fixedTier: .pro)
         let processor = BatchProcessor(checkpointManager: checkpoint, featureGate: gate)
 
@@ -172,7 +172,7 @@ struct BatchRecoveryTests {
         defer { try? FileManager.default.removeItem(at: root) }
         let gate = await FeatureGate(fixedTier: .pro)
         let processor = BatchProcessor(
-            checkpointManager: CheckpointManager(directory: root),
+            checkpointManager: makeFixtureCheckpointManager(directory: root),
             featureGate: gate
         )
         let firstID = UUID()
