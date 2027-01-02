@@ -942,116 +942,118 @@ async def execute_python_workflow(
     )
 
 
-async def execute_scenario(
-    scenario: ScenarioInput,
-    behavior: PythonBehavior,
-) -> ScenarioPayload:
-    previous = [make_track(behavior.factory, track) for track in scenario.previous]
-    current = [make_track(behavior.factory, track) for track in scenario.current]
-    previous_by_id = {track.id: track for track in previous}
+def scenario_tracks(scenario: ScenarioInput, factory: TrackFactory) -> ScenarioTracks:
+    previous = [make_track(factory, track) for track in scenario.previous]
+    current = [make_track(factory, track) for track in scenario.current]
     current_by_id = {track.id: track for track in current}
-    response_ids = set(
-        scenario.metadata_response_ids
-        if scenario.metadata_response_ids is not None
-        else current_by_id
-    )
-    python_outcome = await execute_python_workflow(
-        scenario,
-        ScenarioTracks(
-            previous=previous,
-            current=current,
-            previous_by_id=previous_by_id,
-            current_by_id=current_by_id,
-            response_ids=response_ids,
+    return ScenarioTracks(
+        previous=previous,
+        current=current,
+        previous_by_id={track.id: track for track in previous},
+        current_by_id=current_by_id,
+        response_ids=(
+            set(current_by_id)
+            if scenario.metadata_response_ids is None
+            else set(scenario.metadata_response_ids)
         ),
-        behavior.compute_delta,
-        behavior.production_paths,
     )
-    delta = python_outcome.delta
-    admitted_ids = python_outcome.admitted_ids
-    processing_new_ids = [
-        identifier
-        for identifier in admitted_ids
-        if identifier not in python_outcome.previously_admitted_ids
-    ]
-    metadata_request_ids = AcquisitionRecorder.unique(
-        python_outcome.acquisition.requested_ids
-    )
-    observed_metadata_ids = AcquisitionRecorder.unique(
-        python_outcome.acquisition.observed_ids
-    )
-    common_ids = sorted(previous_by_id.keys() & current_by_id.keys())
-    observed_common_ids = [
-        identifier for identifier in common_ids if identifier in observed_metadata_ids
-    ]
-    observed_updated_ids = [
-        identifier
-        for identifier in delta.updated_ids
-        if identifier in observed_common_ids
-        and behavior.has_track_changed(
-            current_by_id[identifier], previous_by_id[identifier]
-        )
-    ]
-    identity_changed_ids = [
-        identifier
-        for identifier in observed_common_ids
-        if behavior.has_identity_changed(
-            current_by_id[identifier], previous_by_id[identifier]
-        )
-    ]
-    python_invalidation_targets = python_outcome.invalidation_targets
 
-    unknown_identity_ids = current_by_id.keys() - previous_by_id.keys()
-    requires_identity_snapshot = bool(scenario.test_artists) and (
-        scenario.force_metadata_refresh or bool(unknown_identity_ids)
+
+def python_expectations(
+    tracks: ScenarioTracks,
+    outcome: PythonExecutionOutcome,
+    behavior: PythonBehavior,
+) -> PythonExpectationPayload:
+    previous = tracks.previous_by_id
+    current = tracks.current_by_id
+    observed_ids = AcquisitionRecorder.unique(outcome.acquisition.observed_ids)
+    observed_common_ids = previous.keys() & current.keys() & set(observed_ids)
+    return {
+        "membershipDelta": {
+            "newIDs": outcome.delta.new_ids,
+            "removedIDs": outcome.delta.removed_ids,
+        },
+        "managedMetadataChangedIDs": [
+            identifier
+            for identifier in outcome.delta.updated_ids
+            if identifier in observed_common_ids
+            and behavior.has_track_changed(current[identifier], previous[identifier])
+        ],
+        "identityChangedIDs": [
+            identifier
+            for identifier in sorted(observed_common_ids)
+            if behavior.has_identity_changed(current[identifier], previous[identifier])
+        ],
+        "admittedIDs": outcome.admitted_ids,
+        "metadataRequestIDs": AcquisitionRecorder.unique(
+            outcome.acquisition.requested_ids
+        ),
+        "metadataObservedIDs": observed_ids,
+        "invalidationTargets": outcome.invalidation_targets,
+        "readiness": None,
+        "downstreamDecision": "continue-with-snapshot",
+    }
+
+
+def swift_invalidation_targets(
+    tracks: ScenarioTracks,
+    python_expected: PythonExpectationPayload,
+    previously_admitted_ids: list[str],
+) -> list[InvalidationTargetPayload]:
+    newly_admitted = set(python_expected["admittedIDs"]).difference(
+        previously_admitted_ids
     )
-    expected_identity_request_ids = (
-        sorted(current_by_id.keys()) if requires_identity_snapshot else []
+    identity_changed = set(python_expected["identityChangedIDs"])
+    current_ids = (
+        newly_admitted
+        | identity_changed
+        | set(python_expected["managedMetadataChangedIDs"])
     )
-    classification_upserted_ids = AcquisitionRecorder.unique(
-        delta.new_ids + identity_changed_ids
+    previous_ids = identity_changed | set(
+        python_expected["membershipDelta"]["removedIDs"]
     )
-    classification_removed_ids = delta.removed_ids
-    swift_invalidation_tracks = [
-        current_by_id[identifier]
-        for identifier in set(processing_new_ids).union(observed_updated_ids)
-        if identifier in current_by_id
+    affected_tracks = [
+        tracks.current_by_id[identifier]
+        for identifier in current_ids
+        if identifier in tracks.current_by_id
     ]
-    for identifier in identity_changed_ids:
-        swift_invalidation_tracks.extend(
-            track
-            for track in (
-                previous_by_id.get(identifier),
-                current_by_id.get(identifier),
-            )
-            if track is not None
-        )
-    swift_invalidation_tracks.extend(
-        previous_by_id[identifier]
-        for identifier in delta.removed_ids
-        if identifier in previous_by_id
+    affected_tracks.extend(
+        tracks.previous_by_id[identifier]
+        for identifier in previous_ids
+        if identifier in tracks.previous_by_id
     )
-    swift_invalidation_targets = unique_targets(
-        [
-            target
-            for track in swift_invalidation_tracks
-            for target in swift_album_targets(track)
-        ]
+    return unique_targets(
+        [target for track in affected_tracks for target in swift_album_targets(track)]
     )
+
+
+def swift_expectations(
+    scenario: ScenarioInput,
+    tracks: ScenarioTracks,
+    python_expected: PythonExpectationPayload,
+    previously_admitted_ids: list[str],
+) -> SwiftExpectationPayload:
+    unknown_ids = tracks.current_by_id.keys() - tracks.previous_by_id.keys()
+    requires_identity_snapshot = bool(scenario.test_artists) and (
+        scenario.force_metadata_refresh or bool(unknown_ids)
+    )
+    targets = swift_invalidation_targets(
+        tracks, python_expected, previously_admitted_ids
+    )
+    is_ready = scenario.metadata_response_ids is None or tracks.response_ids == set(
+        python_expected["metadataRequestIDs"]
+    )
+
     stronger_reasons: list[str] = []
     if requires_identity_snapshot:
         stronger_reasons.append(
             "Swift classifies Test Artists membership from one generation-fenced full identity snapshot."
         )
-    if swift_invalidation_targets != python_invalidation_targets:
+    if targets != python_expected["invalidationTargets"]:
         stronger_reasons.append(
             "Swift invalidates the closed old-and-new album identity set; Python emits only production Smart Delta events."
         )
-    has_complete_metadata_response = response_ids == set(metadata_request_ids)
-    if (
-        scenario.metadata_response_ids is not None
-        and not has_complete_metadata_response
-    ):
+    if not is_ready:
         stronger_reasons.append(
             "Swift refuses incomplete metadata coverage; Python has no persisted readiness certificate."
         )
@@ -1060,50 +1062,53 @@ async def execute_scenario(
             "Swift retries a source-generation change before commit; Python has no source-generation observation fence."
         )
 
-    previous_tracks = [track_payload(track) for track in scenario.previous]
-    current_tracks = [track_payload(track) for track in scenario.current]
+    return {
+        "identityRequestIDs": sorted(tracks.current_by_id)
+        if requires_identity_snapshot
+        else [],
+        "persistedClassificationUpsertedIDs": AcquisitionRecorder.unique(
+            python_expected["membershipDelta"]["newIDs"]
+            + python_expected["identityChangedIDs"]
+        ),
+        "persistedClassificationRemovedIDs": python_expected["membershipDelta"][
+            "removedIDs"
+        ],
+        "invalidationTargets": targets,
+        "isReady": is_ready,
+        "downstreamDecision": (
+            "continue-with-committed-mirror"
+            if is_ready
+            else "refuse-incomplete-observation"
+        ),
+        "strongerContractReasons": stronger_reasons,
+    }
 
+
+async def execute_scenario(
+    scenario: ScenarioInput,
+    behavior: PythonBehavior,
+) -> ScenarioPayload:
+    tracks = scenario_tracks(scenario, behavior.factory)
+    outcome = await execute_python_workflow(
+        scenario, tracks, behavior.compute_delta, behavior.production_paths
+    )
+    python_expected = python_expectations(tracks, outcome, behavior)
     return {
         "id": scenario.identifier,
         "description": scenario.description,
         "input": {
-            "previousTracks": previous_tracks,
-            "currentTracks": current_tracks,
+            "previousTracks": [track_payload(track) for track in scenario.previous],
+            "currentTracks": [track_payload(track) for track in scenario.current],
             "previousTestArtists": list(scenario.previous_test_artists),
             "testArtists": list(scenario.test_artists),
             "forceMetadataRefresh": scenario.force_metadata_refresh,
-            "metadataResponseIDs": sorted(response_ids),
+            "metadataResponseIDs": sorted(tracks.response_ids),
             "sourceChangesDuringScan": scenario.does_source_change_during_scan,
         },
-        "pythonExpected": {
-            "membershipDelta": {
-                "newIDs": delta.new_ids,
-                "removedIDs": delta.removed_ids,
-            },
-            "managedMetadataChangedIDs": observed_updated_ids,
-            "identityChangedIDs": identity_changed_ids,
-            "admittedIDs": admitted_ids,
-            "metadataRequestIDs": metadata_request_ids,
-            "metadataObservedIDs": observed_metadata_ids,
-            "invalidationTargets": python_invalidation_targets,
-            "readiness": None,
-            "downstreamDecision": "continue-with-snapshot",
-        },
-        "swiftExpected": {
-            "identityRequestIDs": expected_identity_request_ids,
-            "persistedClassificationUpsertedIDs": classification_upserted_ids,
-            "persistedClassificationRemovedIDs": classification_removed_ids,
-            "invalidationTargets": swift_invalidation_targets,
-            "isReady": scenario.metadata_response_ids is None
-            or has_complete_metadata_response,
-            "downstreamDecision": (
-                "continue-with-committed-mirror"
-                if scenario.metadata_response_ids is None
-                or has_complete_metadata_response
-                else "refuse-incomplete-observation"
-            ),
-            "strongerContractReasons": stronger_reasons,
-        },
+        "pythonExpected": python_expected,
+        "swiftExpected": swift_expectations(
+            scenario, tracks, python_expected, outcome.previously_admitted_ids
+        ),
     }
 
 
