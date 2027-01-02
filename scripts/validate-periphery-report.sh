@@ -29,9 +29,9 @@ if [[ ! -f $BASELINE_PATH || ! -f $REPORT_PATH || ! -f $SCAN_LOG_PATH ]]; then
     exit 1
 fi
 
-if ! grep -Eq '^\[xcode:project\] Loading .*/GenreUpdater\.xcodeproj$' "$SCAN_LOG_PATH" \
-    || ! grep -Fxq '* Analyzing...' "$SCAN_LOG_PATH" \
-    || ! grep -Eq '^\[index:swift:phase:one\] .+ \(Genre_Updater\) \([0-9.]+s\)$' "$SCAN_LOG_PATH"; then
+if ! grep -Eq '^\[xcode:project\] Loading .*/GenreUpdater\.xcodeproj$' "$SCAN_LOG_PATH" ||
+    ! grep -Fxq '* Analyzing...' "$SCAN_LOG_PATH" ||
+    ! grep -Eq '^\[index:swift:phase:one\] .+ \(Genre_Updater\) \([0-9.]+s\)$' "$SCAN_LOG_PATH"; then
     echo "::error::Periphery scan log does not prove analysis of the GenreUpdater app target" >&2
     cat "$SCAN_LOG_PATH" >&2
     exit 1

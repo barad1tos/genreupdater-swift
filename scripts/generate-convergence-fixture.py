@@ -220,7 +220,9 @@ class SnapshotServiceSurface(Protocol):
 
 
 class TrackByIDFetcher(Protocol):
-    async def fetch_tracks_by_ids(self, identifiers: list[str]) -> list[PythonTrack]: ...
+    async def fetch_tracks_by_ids(
+        self, identifiers: list[str]
+    ) -> list[PythonTrack]: ...
 
 
 class SnapshotManagerSurface(Protocol):
@@ -400,7 +402,9 @@ class CacheEventRecorder:
     def emit_track_modified(self, track_id: str, artist: str, album: str) -> None:
         self._record_invalidation("modified", track_id, artist, album)
 
-    def _record_invalidation(self, kind: str, track_id: str, artist: str, album: str) -> None:
+    def _record_invalidation(
+        self, kind: str, track_id: str, artist: str, album: str
+    ) -> None:
         del track_id
         self.event_kinds.append(kind)
         self.targets.append({"artist": artist, "album": album})
@@ -586,7 +590,9 @@ class ScriptedTrackProcessor:
 
 
 class SmartDeltaSnapshotManager:
-    def __init__(self, track_processor: ScriptedTrackProcessor, merge: SmartDeltaMerger) -> None:
+    def __init__(
+        self, track_processor: ScriptedTrackProcessor, merge: SmartDeltaMerger
+    ) -> None:
         self._track_processor: TrackByIDFetcher = track_processor
         self._console_logger = logging.getLogger("convergence-fixture")
         self.merge = merge
@@ -724,7 +730,9 @@ class TestArtistScopeHarness:
             if track.artist == artist or track.album_artist == artist
         ]
         self.recorder.record_request([str(track.id) for track in matching_tracks])
-        tracks = [track for track in matching_tracks if str(track.id) in self.response_ids]
+        tracks = [
+            track for track in matching_tracks if str(track.id) in self.response_ids
+        ]
         self.recorder.record_observation(tracks)
         return tracks
 
@@ -1040,7 +1048,10 @@ async def execute_scenario(
             "Swift invalidates the closed old-and-new album identity set; Python emits only production Smart Delta events."
         )
     has_complete_metadata_response = response_ids == set(metadata_request_ids)
-    if scenario.metadata_response_ids is not None and not has_complete_metadata_response:
+    if (
+        scenario.metadata_response_ids is not None
+        and not has_complete_metadata_response
+    ):
         stronger_reasons.append(
             "Swift refuses incomplete metadata coverage; Python has no persisted readiness certificate."
         )
@@ -1128,9 +1139,7 @@ async def build_fixture(root: Path, baseline: str) -> FixturePayload:
     factory = cast(TrackFactory, track_models.TrackDict)
     compute_delta = cast(ComputeTrackDelta, track_delta.compute_track_delta)
     has_track_changed = cast(TrackComparison, track_delta.has_track_changed)
-    has_identity_changed = cast(
-        TrackComparison, track_delta.has_identity_changed
-    )
+    has_identity_changed = cast(TrackComparison, track_delta.has_identity_changed)
     updater_type = music_updater.MusicUpdater
     snapshot_type = snapshot_service.LibrarySnapshotService
     snapshot_manager_type = pipeline_snapshot.PipelineSnapshotManager

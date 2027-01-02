@@ -19,9 +19,7 @@ SCRIPT = Path(
         REPOSITORY_ROOT / "scripts/refresh-fixture-manifest.py",
     )
 )
-SERVICES_FIXTURES = (
-    REPOSITORY_ROOT / "Packages/Services/Tests/ServicesTests/Fixtures"
-)
+SERVICES_FIXTURES = REPOSITORY_ROOT / "Packages/Services/Tests/ServicesTests/Fixtures"
 CORE_FIXTURES = REPOSITORY_ROOT / "Packages/Core/Tests/CoreTests/Fixtures"
 
 
@@ -37,9 +35,7 @@ class ManifestCLITests(unittest.TestCase):
         fixtures = self.root / name
         fixtures.mkdir()
         (fixtures / "fixtures_manifest.json").write_text(json.dumps(manifest))
-        (fixtures / "sample.json").write_text(
-            json.dumps({"cases": [{"value": 1}]})
-        )
+        (fixtures / "sample.json").write_text(json.dumps({"cases": [{"value": 1}]}))
         return fixtures
 
     @staticmethod
