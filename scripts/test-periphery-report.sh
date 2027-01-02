@@ -16,16 +16,16 @@ run_case() {
     local scan_log=${6-"$valid_scan_log"}
     local case_directory="$TEMPORARY_DIRECTORY/$name"
     mkdir -p "$case_directory"
-    printf '%b' "$baseline" > "$case_directory/baseline"
-    printf '%b' "$report" > "$case_directory/report"
-    printf '%b' "$scan_log" > "$case_directory/scan.log"
+    printf '%b' "$baseline" >"$case_directory/baseline"
+    printf '%b' "$report" >"$case_directory/report"
+    printf '%b' "$scan_log" >"$case_directory/scan.log"
 
     local actual_status
     if bash "$VALIDATOR" \
         "$case_directory/baseline" \
         "$case_directory/report" \
         "$case_directory/scan.log" \
-        "$scan_status" > "$case_directory/output" 2>&1; then
+        "$scan_status" >"$case_directory/output" 2>&1; then
         actual_status=0
     else
         actual_status=$?

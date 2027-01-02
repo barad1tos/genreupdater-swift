@@ -37,7 +37,7 @@ if [[ ! -f "$formatter" || ! -x "$formatter" ]] || ! check_digest "$binary_sha25
         printf 'SwiftFormat %s archive checksum mismatch\n' "$version" >&2
         exit 1
     fi
-    unzip -p "$archive" swiftformat > "$candidate"
+    unzip -p "$archive" swiftformat >"$candidate"
     if ! check_digest "$binary_sha256" "$candidate"; then
         printf 'SwiftFormat %s executable checksum mismatch\n' "$version" >&2
         exit 1
