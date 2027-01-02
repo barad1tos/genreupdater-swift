@@ -21,6 +21,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
 from typing import Protocol, TypedDict, Unpack, cast
+from unittest.mock import patch
 
 import yaml
 
@@ -195,6 +196,15 @@ class TrackFactory(Protocol):
 
 
 class GenreManager(Protocol):
+    async def _process_artist_genres(
+        self,
+        artist_name: str,
+        all_artist_tracks: list[Track],
+        force_update: bool,
+        applescript_semaphore: asyncio.Semaphore,
+        tracks_to_update: list[Track] | None = None,
+    ) -> tuple[list[Track], list[object]]: ...
+
     async def update_genres_by_artist_async(
         self,
         tracks: list[Track],
@@ -215,8 +225,20 @@ class GenreManagerFactory(Protocol):
     ) -> GenreManager: ...
 
 
-class OrchestratorCommand(Protocol):
-    async def __call__(self, instance: object, arguments: object) -> None: ...
+class SecureConfigStub(ModuleType):
+    SecureConfig = object
+
+    class SecurityConfigError(Exception):
+        pass
+
+
+class Orchestrator(Protocol):
+    config: AppConfiguration
+    console_logger: logging.Logger
+    error_logger: logging.Logger
+    music_updater: PipelineProbe
+
+    async def run_command(self, arguments: SimpleNamespace) -> None: ...
 
 
 def completed_future() -> asyncio.Future[None]:
@@ -352,7 +374,6 @@ async def execute_case(
         config=current_configuration,
     )
     probe = ConcurrencyProbe(replay_case)
-    setattr(manager, "_process_artist_genres", probe.process)
     tracks = [
         track_factory(
             id=unit.identifier,
@@ -365,10 +386,11 @@ async def execute_case(
         for unit in replay_case.units
     ]
 
-    updated_tracks, _ = await manager.update_genres_by_artist_async(
-        tracks,
-        force=True,
-    )
+    with patch.object(manager, "_process_artist_genres", probe.process):
+        updated_tracks, _ = await manager.update_genres_by_artist_async(
+            tracks,
+            force=True,
+        )
     swift_maximum_active = min(
         replay_case.limits.artist,
         replay_case.limits.music_app,
@@ -437,47 +459,34 @@ async def execute_orchestration_case(
     replay_case: OrchestrationInput,
     root: Path,
 ) -> dict[str, object]:
-    secure_config = ModuleType("stubs.cryptography.secure_config")
-
-    class SecurityConfigError(Exception):
-        pass
-
-    setattr(secure_config, "SecureConfig", object)
-    setattr(secure_config, "SecurityConfigError", SecurityConfigError)
+    secure_config = SecureConfigStub("stubs.cryptography.secure_config")
     sys.modules[secure_config.__name__] = secure_config
     orchestrator_module = importlib.import_module("app.orchestrator")
-    orchestrator_type = cast(
-        type[object],
-        getattr(orchestrator_module, "Orchestrator"),
-    )
-    command = cast(
-        OrchestratorCommand,
-        getattr(orchestrator_type, "run_command"),
-    )
     current_configuration = configuration(root)
     current_configuration.development.test_artists = []
     logger = logging.getLogger(f"domain12.{replay_case.identifier}")
     logger.addHandler(logging.NullHandler())
     logger.propagate = False
     pipeline = PipelineProbe()
-    orchestrator = object.__new__(orchestrator_type)
-    setattr(orchestrator, "config", current_configuration)
-    setattr(orchestrator, "console_logger", logger)
-    setattr(orchestrator, "error_logger", logger)
-    setattr(orchestrator, "music_updater", pipeline)
+    orchestrator = cast(Orchestrator, object.__new__(orchestrator_module.Orchestrator))
+    orchestrator.config = current_configuration
+    orchestrator.console_logger = logger
+    orchestrator.error_logger = logger
+    orchestrator.music_updater = pipeline
 
-    def skip_maintenance() -> asyncio.Future[None]:
-        return completed_future()
-
-    setattr(orchestrator, "_maybe_auto_verify", skip_maintenance)
-    setattr(orchestrator, "_maybe_auto_verify_pending", skip_maintenance)
-    original_music_check = getattr(orchestrator_module, "is_music_app_running")
-    original_reset = getattr(orchestrator_module, "reset_cleaning_exceptions_log")
-    setattr(orchestrator_module, "is_music_app_running", lambda _logger: True)
-    setattr(orchestrator_module, "reset_cleaning_exceptions_log", lambda: None)
-    try:
-        await command(
+    with (
+        patch.multiple(
             orchestrator,
+            _maybe_auto_verify=completed_future,
+            _maybe_auto_verify_pending=completed_future,
+        ),
+        patch.multiple(
+            orchestrator_module,
+            is_music_app_running=lambda _logger: True,
+            reset_cleaning_exceptions_log=lambda: None,
+        ),
+    ):
+        await orchestrator.run_command(
             SimpleNamespace(
                 command=None,
                 dry_run=replay_case.python_dry_run,
@@ -486,9 +495,6 @@ async def execute_orchestration_case(
                 fresh=False,
             ),
         )
-    finally:
-        setattr(orchestrator_module, "is_music_app_running", original_music_check)
-        setattr(orchestrator_module, "reset_cleaning_exceptions_log", original_reset)
 
     swift_writes = 1 if replay_case.swift_mode == "autoFix" else 0
     swift_intents = ["previewFixes"]
