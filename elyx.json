@@ -1,0 +1,11 @@
+{
+  "baseAppearance": "dark",
+  "assets": {
+    "include": [
+      "design/assets"
+    ]
+  },
+  "git": {
+    "flow": "relaxed"
+  }
+}
