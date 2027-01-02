@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import Core
 
@@ -5,6 +6,8 @@ import Testing
 
 @Suite("Year Scoring Parity — Python reference fixtures")
 struct YearScoringParityTests {
+    // The Python fixtures score 2027 as a future year relative to 2026 UTC.
+    private let fixtureDecisionDate = Date(timeIntervalSince1970: 1_767_225_600)
     let scorer: YearScorer
 
     init() throws {
@@ -21,23 +24,7 @@ struct YearScoringParityTests {
         for fixture in fixtures {
             let release = try #require(fixture.release, "Missing release in \(fixture.id)")
             let expected = try #require(fixture.expected, "Missing expected in \(fixture.id)")
-            let candidate = release.toCandidate()
-            let query = fixture.query
-
-            let activityPeriod: (start: Int?, end: Int?)? = {
-                if query.artistPeriodStart != nil || query.artistPeriodEnd != nil {
-                    return (start: query.artistPeriodStart, end: query.artistPeriodEnd)
-                }
-                return nil
-            }()
-
-            let result = scorer.scoreRelease(
-                candidate,
-                queryArtist: query.artist,
-                queryAlbum: query.album,
-                artistActivityPeriod: activityPeriod,
-                artistCountry: query.artistRegion
-            )
+            let result = score(release, for: fixture.query)
 
             #expect(
                 result.totalScore == expected.totalScore,
@@ -57,25 +44,10 @@ struct YearScoringParityTests {
             let expectedRanking = try #require(
                 fixture.expectedRanking, "Missing expectedRanking in \(fixture.id)"
             )
-            let query = fixture.query
-
-            let activityPeriod: (start: Int?, end: Int?)? = {
-                if query.artistPeriodStart != nil || query.artistPeriodEnd != nil {
-                    return (start: query.artistPeriodStart, end: query.artistPeriodEnd)
-                }
-                return nil
-            }()
 
             var scored: [(id: String, score: Int)] = []
             for candidateFixture in candidates {
-                let candidate = candidateFixture.release.toCandidate()
-                let result = scorer.scoreRelease(
-                    candidate,
-                    queryArtist: query.artist,
-                    queryAlbum: query.album,
-                    artistActivityPeriod: activityPeriod,
-                    artistCountry: query.artistRegion
-                )
+                let result = score(candidateFixture.release, for: fixture.query)
                 scored.append((id: candidateFixture.release.source, score: result.totalScore))
             }
 
@@ -89,6 +61,19 @@ struct YearScoringParityTests {
                 "[\(fixture.id)] ranking mismatch"
             )
         }
+    }
+
+    private func score(_ release: ReleaseFixture, for query: QueryFixture) -> ScoredRelease {
+        let period = (start: query.artistPeriodStart, end: query.artistPeriodEnd)
+
+        return scorer.scoreRelease(
+            release.toCandidate(),
+            queryArtist: query.artist,
+            queryAlbum: query.album,
+            artistActivityPeriod: period.start == nil && period.end == nil ? nil : period,
+            artistCountry: query.artistRegion,
+            decisionDate: fixtureDecisionDate
+        )
     }
 }
 
